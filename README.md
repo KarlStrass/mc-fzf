@@ -16,7 +16,6 @@ Dependencies
 Install the required packages on Debian/Ubuntu-based systems:
 bash
 sudo apt update && sudo apt install -y mc tmux fzf fd-find tree
-Verwende Code mit Vorsicht.
 (Note: On distributions where fd-find is packaged as fd, replace fdfind with fd inside the script).
 
 Installation
@@ -24,7 +23,6 @@ Installation
 1. Save the wrapper script as /usr/local/bin/mc and make it executable:
 bash
 sudo install -m 755 mc /usr/local/bin/mc
-Verwende Code mit Vorsicht.
 2. (Optional) Add a shell function to your ~/.bashrc to use the standalone directory switcher (cf) outside of mc:
 bash
 cf() { local d; d=$(mc --cd) && [ -n "$d" ] && cd "$d"; }
