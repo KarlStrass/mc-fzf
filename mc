@@ -1,5 +1,45 @@
 #!/bin/bash
 
+# --- Help function (used by CLI -h/--help and Alt+H inside search popup) ---
+show_help() {
+    cat << 'EOF'
+Midnight Commander (mc) - fzf Folder Navigation Wrapper
+
+CLI Options:
+  mc                  Start Midnight Commander with fzf folder search overlay
+  mc --dir [path]     Start mc and immediately open search in current dir (or [path])
+  mc --full           Start mc and immediately open search in Full Home (~/)
+  mc --global         Start mc and immediately open search Globally (/)
+  mc --cd             Open standalone folder search in Full Home (~/) and print chosen path
+  mc -h, --help       Show this help message (use /usr/bin/mc --help for native mc help)
+
+Shortcuts (inside mc & inside search popup):
+  Alt + D             Search in current directory (Dir)
+  Alt + F             Search in Full Home directory (~/)
+  Alt + G             Search Globally across entire filesystem (/)
+
+Shortcuts (inside search popup):
+  Alt + .             Toggle hidden folders ([+hidden])
+  Alt + H             Show this help popup
+  Alt + Q / Esc       Close search popup without changing directory
+  *                   Wildcard anywhere in query (default matches from path start)
+  ↺ <path>            Top 6 recently selected folders (LRU)
+EOF
+}
+
+# --- Standalone Help Popup Mode (triggered by Alt+H inside fzf) ---
+if [[ "$1" == "--help-popup" ]]; then
+    clear
+    show_help
+    printf '\nPress Enter or Esc to return to search...'
+    while IFS= read -rsn1 key; do
+        case "$key" in
+            ""|$'\e') break ;;
+        esac
+    done
+    exit 0
+fi
+
 # --- Internal mode: triggered by tmux display-popup or standalone --cd mode ---
 if [[ "$1" == "--popup" ]]; then
     readonly MAX_LRU=6
@@ -8,6 +48,7 @@ if [[ "$1" == "--popup" ]]; then
     SOCK="$2"
     MC_START_DIR="${3:-$PWD}"
     INIT_MODE="${4:-Dir}"
+    SELF_PATH="$(realpath "$0")"
 
     # Remove one-time startup hook if running inside tmux
     if [[ "$SOCK" != "CD_ONLY" ]]; then
@@ -40,7 +81,6 @@ if [[ "$1" == "--popup" ]]; then
         local h_flag="$2"
         cd "$base" 2>/dev/null || return
         if [ "$base" = "/" ]; then
-            # Exclude virtual/volatile system mounts when scanning entire filesystem /
             fdfind $h_flag -L --one-file-system --type d \
                 -E proc -E sys -E dev -E run -E tmp -E var/tmp -E lost+found \
                 | LC_ALL=C sort -f --parallel=$(nproc)
@@ -120,10 +160,11 @@ if [[ "$1" == "--popup" ]]; then
         --layout=reverse \
         "${FZF_EXTRA[@]}" \
         --prompt="$INIT_MODE: " \
-        --header="Alt+: [D]ir [F]ull [G]lobal [.]Hidden [Q]uit | *:Wildcard" \
+        --header="Alt+: [D]ir [F]ull [G]lobal [.]Hidden [H]elp [Q]uit | *:Wild" \
         --preview="bash -c 'render_preview \"\$1\" \"$MC_START_DIR\" \"\$2\"' _ \"\$FZF_PROMPT\" {}" \
         --preview-window="right:50%" \
         --bind "alt-q:abort" \
+        --bind "alt-h:execute($SELF_PATH --help-popup)" \
         --bind "load:reload-sync(bash -c 'rebuild_cache \"$INIT_MODE: \" \"$MC_START_DIR\" | filter_stream \"\$FZF_QUERY\"')+unbind(load)" \
         --bind "change:reload-sync(bash -c 'rebuild_cache \"\$FZF_PROMPT\" \"$MC_START_DIR\" | filter_stream \"\$FZF_QUERY\"')" \
         --bind "alt-.:transform:
@@ -186,32 +227,6 @@ if [[ "$1" == "--popup" ]]; then
     fi
     exit 0
 fi
-
-# --- Help function ---
-show_help() {
-    cat << 'EOF'
-Midnight Commander (mc) - fzf Folder Navigation Wrapper
-
-CLI Options:
-  mc                  Start Midnight Commander with fzf folder search overlay
-  mc --dir [path]     Start mc and immediately open search in current dir (or [path])
-  mc --full           Start mc and immediately open search in Full Home (~/)
-  mc --global         Start mc and immediately open search Globally (/)
-  mc --cd             Open standalone folder search in Full Home (~/) and print chosen path
-  mc -h, --help       Show this help message (use /usr/bin/mc --help for native mc help)
-
-Shortcuts (inside mc & inside search popup):
-  Alt + D             Search in current directory (Dir)
-  Alt + F             Search in Full Home directory (~/)
-  Alt + G             Search Globally across entire filesystem (/)
-
-Shortcuts (inside search popup):
-  Alt + .             Toggle hidden folders ([+hidden])
-  Alt + Q / Esc       Close search popup without changing directory
-  *                   Wildcard anywhere in query (default matches from path start)
-  ↺ <path>            Top 6 recently selected folders (LRU)
-EOF
-}
 
 # --- Normal mc wrapper startup ---
 REAL_MC=$(PATH="/usr/bin:/bin" command -v mc)
